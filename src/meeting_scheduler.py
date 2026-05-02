@@ -14,6 +14,7 @@ Sleep window: 23:00–07:00 local time (exclusive of endpoints)
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -56,8 +57,7 @@ class Participant(BaseModel):
     @classmethod
     def validate_time_format(cls, v: str) -> str:
         v = str(v).strip()
-        import re as _re
-        if not _re.match(r"^\d{2}:\d{2}$", v):
+        if not re.match(r"^\d{2}:\d{2}$", v):
             raise ValueError(f"Time must be HH:MM (two-digit hour and minute), got: {v!r}")
         h, m = map(int, v.split(":"))
         if not (0 <= h <= 23 and 0 <= m <= 59):

@@ -107,12 +107,18 @@ def _get_timezone_info(iana_name: str) -> TimezoneIdentifyResponse:
     now_local = now_utc.astimezone(zi)
 
     utc_offset = now_local.utcoffset()
-    assert utc_offset is not None  # ZoneInfo always provides utcoffset
+    if utc_offset is None:
+        raise RuntimeError(f"ZoneInfo({iana_name!r}) returned None utcoffset — unexpected")
 
-    # DST detection: compare current UTC offset with the standard (non-DST) offset.
-    # We use January 1 (typically standard time in Northern Hemisphere) as reference.
+    # DST detection: use min(Jan-1, Jul-1) offset as the standard (non-DST) reference.
+    # Jan-1 alone is wrong for Southern Hemisphere zones (e.g. Australia/Sydney,
+    # Pacific/Auckland) where January is summer (DST active).
     jan_1 = datetime(now_utc.year, 1, 1, tzinfo=timezone.utc).astimezone(zi)
-    std_offset = jan_1.utcoffset()
+    jul_1 = datetime(now_utc.year, 7, 1, tzinfo=timezone.utc).astimezone(zi)
+    jan_off = jan_1.utcoffset()
+    jul_off = jul_1.utcoffset()
+    # std_offset is whichever of the two is the smaller UTC offset (standard time)
+    std_offset = min(jan_off, jul_off, key=lambda td: td.total_seconds())  # type: ignore[arg-type]
     is_dst = utc_offset != std_offset
 
     return TimezoneIdentifyResponse(
@@ -140,6 +146,7 @@ async def identify_timezone(request: TimezoneIdentifyRequest) -> TimezoneIdentif
         return _get_timezone_info(iana_name)
 
     # Only ip remains (validated by model_validator that at least one exists)
-    assert request.ip is not None
+    if request.ip is None:
+        raise ValueError("ip must be provided when timezone_str is absent")
     iana_name = await _iana_from_ip(request.ip)
     return _get_timezone_info(iana_name)
